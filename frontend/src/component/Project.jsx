@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { projectsApi } from "../services/api";
+import { employeesApi, projectsApi, usersApi } from "../services/api";
+import { useAuth } from "../context/authState";
+import { useSocket } from "../context/socketState";
 
 const STATUS_OPTIONS = ["Todo", "In Progress", "Completed"];
 const PRIORITY_OPTIONS = ["Low", "Medium", "High"];
@@ -17,12 +19,18 @@ const PRIORITY_BADGE = {
 };
 
 function Projects() {
+  const { user: currentUser } = useAuth();
+  const { activities } = useSocket();
+  const latestActivity = activities[0] || null;
+  const isAdmin = String(currentUser?.role || "").toLowerCase() === "admin";
   const [projects, setProjects] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("Medium");
   const [status, setStatus] = useState("Todo");
   const [dueDate, setDueDate] = useState("");
+  const [assignedEmployee, setAssignedEmployee] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
@@ -47,7 +55,38 @@ function Projects() {
       .finally(() => {
         setLoading(false);
       });
+
+    Promise.allSettled([employeesApi.list(), usersApi.list()]).then(
+      ([empRes, userRes]) => {
+        const names = new Set();
+        if (empRes.status === "fulfilled" && Array.isArray(empRes.value?.data)) {
+          empRes.value.data.forEach((emp) => {
+            if (emp?.name) names.add(emp.name);
+          });
+        }
+        if (userRes.status === "fulfilled" && Array.isArray(userRes.value?.data?.data)) {
+          userRes.value.data.data.forEach((u) => {
+            if (u?.name) names.add(u.name);
+          });
+        }
+        setEmployees(Array.from(names));
+      }
+    );
   }, []);
+
+  useEffect(() => {
+    if (!latestActivity) return;
+    if (latestActivity.type === "project" || latestActivity.type === "task") {
+      projectsApi
+        .list()
+        .then((res) => {
+          if (Array.isArray(res.data?.data)) {
+            setProjects(res.data.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [latestActivity]);
 
   function resetForm() {
     setName("");
@@ -55,6 +94,7 @@ function Projects() {
     setPriority("Medium");
     setStatus("Todo");
     setDueDate("");
+    setAssignedEmployee("");
     setEditingId(null);
     setShowForm(false);
   }
@@ -72,6 +112,7 @@ function Projects() {
       priority,
       status,
       dueDate,
+      ...(isAdmin ? { assignedEmployee: assignedEmployee.trim() } : {}),
     };
 
     setError("");
@@ -85,13 +126,28 @@ function Projects() {
       .then((res) => {
         const saved = res.data?.data;
         if (saved) {
+          const normalizedSaved = {
+            ...saved,
+            assignedEmployee:
+              saved.assignedEmployee ?? (isAdmin ? payload.assignedEmployee : ""),
+          };
           if (editingId) {
-            setProjects((prev) => prev.map((p) => (p._id === editingId ? saved : p)));
+            setProjects((prev) =>
+              prev.map((p) => (p._id === editingId ? normalizedSaved : p))
+            );
           } else {
-            setProjects((prev) => [saved, ...prev]);
+            setProjects((prev) => [normalizedSaved, ...prev]);
           }
         }
         resetForm();
+        projectsApi
+          .list()
+          .then((listRes) => {
+            if (Array.isArray(listRes.data?.data)) {
+              setProjects(listRes.data.data);
+            }
+          })
+          .catch(() => {});
       })
       .catch((err) => {
         setError(err.response?.data?.message || "Failed to save project.");
@@ -108,6 +164,7 @@ function Projects() {
     setPriority(project.priority || "Medium");
     setStatus(project.status || (project.done ? "Completed" : "Todo"));
     setDueDate(project.dueDate || "");
+    setAssignedEmployee(project.assignedEmployee || "");
     setShowForm(true);
     setError("");
   }
@@ -160,7 +217,8 @@ function Projects() {
       const matchQuery =
         !query ||
         (proj.name || "").toLowerCase().includes(query) ||
-        (proj.description || "").toLowerCase().includes(query);
+        (proj.description || "").toLowerCase().includes(query) ||
+        (proj.assignedEmployee || "").toLowerCase().includes(query);
       return matchStatus && matchPriority && matchQuery;
     });
   }, [projects, search, statusFilter, priorityFilter]);
@@ -174,13 +232,19 @@ function Projects() {
             Organize tasks by priority, status, and due date.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => (showForm ? resetForm() : setShowForm(true))}
-          className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-500/25 transition hover:opacity-95 cursor-pointer"
-        >
-          {showForm ? "Close Form" : "+ New Project"}
-        </button>
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={() => (showForm ? resetForm() : setShowForm(true))}
+            className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-500/25 transition hover:opacity-95 cursor-pointer"
+          >
+            {showForm ? "Close Form" : "+ New Project"}
+          </button>
+        ) : (
+          <span className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800">
+            Read-only: Only <span className="font-semibold">admin</span> can create or assign projects
+          </span>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -201,7 +265,7 @@ function Projects() {
         ))}
       </div>
 
-      {showForm && (
+      {isAdmin && showForm && (
         <form
           onSubmit={handleSubmit}
           className="space-y-4 rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm"
@@ -288,6 +352,32 @@ function Projects() {
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="proj-employee" className="block text-sm font-medium text-slate-700">
+                Assign Employee
+              </label>
+              {isAdmin ? (
+                <select
+                  id="proj-employee"
+                  value={assignedEmployee}
+                  onChange={(e) => setAssignedEmployee(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                >
+                  <option value="">Unassigned</option>
+                  {employees.map((empName) => (
+                    <option key={empName} value={empName}>
+                      {empName}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+                  {assignedEmployee ? `Assigned to ${assignedEmployee} · ` : ""}
+                  Only <span className="font-semibold">admin</span> users can assign employees to projects.
+                </p>
+              )}
             </div>
           </div>
 
@@ -381,6 +471,19 @@ function Projects() {
                   {project.description && (
                     <p className="mt-2 text-sm text-slate-600">{project.description}</p>
                   )}
+
+                  <div className="mt-2.5 flex items-center gap-1.5 text-xs">
+                    <span className="font-medium text-slate-400">Employee:</span>
+                    <span
+                      className={
+                        project.assignedEmployee
+                          ? "rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-700"
+                          : "rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-500"
+                      }
+                    >
+                      {project.assignedEmployee || "Unassigned"}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs">
@@ -411,40 +514,43 @@ function Projects() {
                       ))}
                     </select>
 
-                    <button
-                      type="button"
-                      onClick={() => startEdit(project)}
-                      className="rounded-lg px-2 py-1 font-semibold text-indigo-600 hover:bg-indigo-50 cursor-pointer"
-                    >
-                      Edit
-                    </button>
-
-                    {confirmDeleteId === project._id ? (
-                      <span className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(project._id)}
-                          className="rounded-lg bg-rose-600 px-2 py-1 font-semibold text-white cursor-pointer"
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </span>
-                    ) : (
+                    {isAdmin && (
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(project._id)}
-                        className="rounded-lg px-2 py-1 font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        onClick={() => startEdit(project)}
+                        className="rounded-lg px-2 py-1 font-semibold text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                       >
-                        Delete
+                        Edit
                       </button>
                     )}
+
+                    {isAdmin &&
+                      (confirmDeleteId === project._id ? (
+                        <span className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(project._id)}
+                            className="rounded-lg bg-rose-600 px-2 py-1 font-semibold text-white cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(project._id)}
+                          className="rounded-lg px-2 py-1 font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      ))}
                   </div>
                 </div>
               </article>

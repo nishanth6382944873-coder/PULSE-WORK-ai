@@ -3,6 +3,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usersApi } from "../services/api";
+import { useAuth } from "../context/authState";
+import { useSocket } from "../context/socketState";
 
 const userSchema = z.object({
   name: z.string().min(2, { error: "Name must be at least 2 characters" }),
@@ -11,6 +13,10 @@ const userSchema = z.object({
 });
 
 function Users() {
+  const { user: currentUser } = useAuth();
+  const { activities } = useSocket();
+  const latestActivity = activities[0] || null;
+  const isAdmin = currentUser?.role === "admin";
   const [users, setUsers] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -31,6 +37,19 @@ function Users() {
     resolver: zodResolver(userSchema),
     defaultValues: { name: "", email: "", role: "user" },
   });
+
+  useEffect(() => {
+    if (latestActivity?.type === "admin") {
+      usersApi
+        .list()
+        .then((res) => {
+          if (Array.isArray(res.data?.data)) {
+            setUsers(res.data.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [latestActivity]);
 
   function loadUsers() {
     setLoading(true);
@@ -163,13 +182,14 @@ function Users() {
         </button>
       </div>
 
-      <form
-        onSubmit={handleSubmit(onSubmitUser)}
-        noValidate
-        className={`space-y-4 rounded-2xl border bg-white p-6 shadow-sm transition ${
-          editingId ? "border-indigo-300 ring-2 ring-indigo-500/10" : "border-slate-200/80"
-        }`}
-      >
+      {isAdmin ? (
+        <form
+          onSubmit={handleSubmit(onSubmitUser)}
+          noValidate
+          className={`space-y-4 rounded-2xl border bg-white p-6 shadow-sm transition ${
+            editingId ? "border-indigo-300 ring-2 ring-indigo-500/10" : "border-slate-200/80"
+          }`}
+        >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">
             {editingId ? "Edit User" : "Add New User"}
@@ -252,6 +272,11 @@ function Users() {
           {saving ? "Saving..." : editingId ? "Update User" : "Add User"}
         </button>
       </form>
+      ) : (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm text-amber-800">
+          <span className="font-semibold">Read-only access:</span> Only <span className="font-semibold">admin</span> users can add, edit, or delete users.
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
@@ -317,41 +342,44 @@ function Users() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => startEditUser(user)}
-                  className="rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 cursor-pointer"
-                >
-                  Edit
-                </button>
-                {confirmDeleteId === user._id ? (
-                  <span className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteUser(user._id)}
-                      className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </span>
-                ) : (
+              {isAdmin && (
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(user._id)}
-                    className="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer"
+                    onClick={() => startEditUser(user)}
+                    className="rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 cursor-pointer"
                   >
-                    Delete
+                    Edit
                   </button>
-                )}
-              </div>
+                  {currentUser?.id !== user._id &&
+                    (confirmDeleteId === user._id ? (
+                      <span className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(user._id)}
+                          className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(user._id)}
+                        className="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
           ))}
         </div>

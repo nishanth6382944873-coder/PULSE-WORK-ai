@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const User = require("../models/user");
+const { recordAndEmitActivity } = require("./activitycontroller");
 
 function handleControllerError(res, error, defaultStatus = 400) {
   if (error.code === 11000) {
@@ -36,6 +37,16 @@ const createUser = async (req, res) => {
 
     const created = await User.create(payload);
     const user = await User.findById(created._id);
+
+    await recordAndEmitActivity({
+      type: "admin",
+      action: "user_created",
+      message: `Created user "${user.name}" (${user.role})`,
+      actor: req.user,
+      targetUser: user._id,
+      targetUserName: user.name,
+      notifyAdmins: true
+    });
 
     res.status(201).json({
       success: true,
@@ -113,6 +124,16 @@ const updateUser = async (req, res) => {
       });
     }
 
+    await recordAndEmitActivity({
+      type: "admin",
+      action: "user_updated",
+      message: `Updated user "${updatedUser.name}" (${updatedUser.role})`,
+      actor: req.user,
+      targetUser: updatedUser._id,
+      targetUserName: updatedUser.name,
+      notifyAdmins: true
+    });
+
     res.json({
       success: true,
       data: updatedUser
@@ -125,6 +146,12 @@ const updateUser = async (req, res) => {
 // DELETE: Remove a user by ID
 const deleteUser = async (req, res) => {
   try {
+    if (req.user && req.user._id.toString() === req.params.id) {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot delete your own account"
+      });
+    }
     const deleted = await User.findByIdAndDelete(req.params.id);
     if (!deleted) {
       return res.status(404).json({
@@ -132,6 +159,14 @@ const deleteUser = async (req, res) => {
         message: "User not found"
       });
     }
+    await recordAndEmitActivity({
+      type: "admin",
+      action: "user_deleted",
+      message: `Deleted user "${deleted.name}"`,
+      actor: req.user,
+      targetUserName: deleted.name,
+      notifyAdmins: true
+    });
     res.json({
       success: true,
       message: "User deleted"

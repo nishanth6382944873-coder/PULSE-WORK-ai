@@ -8,7 +8,8 @@ export const AUTH_USER_KEY = "pulse_user";
 
 const api = axios.create({
   baseURL: `${API_BASE_URL}/api`,
-  timeout: 10000
+  timeout: 10000,
+  withCredentials: true
 });
 
 api.interceptors.request.use((config) => {
@@ -23,6 +24,29 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || "";
+    const isAuthEndpoint =
+      url.includes("/auth/login") || url.includes("/auth/register");
+
+    if (status === 401 && !isAuthEndpoint) {
+      try {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
+      } catch {
+        // Ignore storage access errors
+      }
+      if (window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const healthApi = {
   check: () => api.get("/health")
 };
@@ -30,6 +54,7 @@ export const healthApi = {
 export const authApi = {
   register: (data) => api.post("/auth/register", data),
   login: (data) => api.post("/auth/login", data),
+  logout: () => api.post("/auth/logout"),
   me: () => api.get("/auth/me")
 };
 
@@ -58,6 +83,19 @@ export const uploadApi = {
       }
     }),
   remove: (id) => api.delete(`/upload/${id}`)
+};
+
+export const aiApi = {
+  generate: (prompt) =>
+    api.post("/ai/generate", { prompt }, { timeout: 30000 })
+};
+
+export const activitiesApi = {
+  list: (params) => api.get("/activities", { params }),
+  notifications: () => api.get("/activities/notifications"),
+  markRead: (id) => api.patch("/activities/notifications/read", id ? { id } : {}),
+  addComment: (data) => api.post("/activities/comment", data),
+  addTeamEvent: (data) => api.post("/activities/team", data)
 };
 
 export const employeesApi = {

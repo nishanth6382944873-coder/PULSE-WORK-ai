@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../context/authState";
 import { healthApi } from "../services/api";
+import NotificationBell from "./NotificationBell";
 
 const NAV_LINKS = [
   { to: "/home", label: "Dashboard" },
@@ -9,6 +10,8 @@ const NAV_LINKS = [
   { to: "/employees", label: "Employees" },
   { to: "/users", label: "Users" },
   { to: "/upload", label: "Media" },
+  { to: "/ai", label: "AI Assistant" },
+  { to: "/live", label: "Live" },
 ];
 
 function Navbar() {
@@ -80,8 +83,18 @@ function Navbar() {
 
           {isAuthenticated ? (
             <div className="hidden items-center gap-2 md:flex">
+              <NotificationBell />
               <span className="max-w-28 truncate rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                 {user?.name}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                  user?.role === "admin"
+                    ? "bg-indigo-100 text-indigo-700"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {user?.role || "user"}
               </span>
               <button
                 type="button"

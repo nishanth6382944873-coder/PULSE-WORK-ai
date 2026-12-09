@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const File = require("../models/file");
 const cloudinary = require("../config/cloudinaryconfig");
+const { recordAndEmitActivity } = require("./activitycontroller");
 
 function removeLocalFile(filePath) {
   if (filePath && fs.existsSync(filePath)) {
@@ -42,6 +43,14 @@ const uploadFile = async (req, res) => {
 
     await fileData.save();
 
+    await recordAndEmitActivity({
+      type: "project",
+      action: "file_uploaded",
+      message: `Uploaded file "${fileData.originalName}"`,
+      actor: req.user,
+      notifyAdmins: true
+    });
+
     res.status(201).json({
       success: true,
       message: "File uploaded to Cloudinary and saved successfully",
@@ -78,6 +87,28 @@ const getFiles = async (req, res) => {
   }
 };
 
+const getFileById = async (req, res) => {
+  try {
+    const file = await File.findById(req.params.id);
+    if (!file) {
+      return res.status(404).json({
+        success: false,
+        message: "File not found"
+      });
+    }
+    res.json({
+      success: true,
+      data: file
+    });
+  } catch (error) {
+    const status = error.name === "CastError" ? 400 : 500;
+    res.status(status).json({
+      success: false,
+      message: error.name === "CastError" ? "Invalid file ID format" : error.message
+    });
+  }
+};
+
 const deleteFile = async (req, res) => {
   try {
     const file = await File.findById(req.params.id);
@@ -99,6 +130,14 @@ const deleteFile = async (req, res) => {
 
     await File.findByIdAndDelete(req.params.id);
 
+    await recordAndEmitActivity({
+      type: "project",
+      action: "file_deleted",
+      message: `Deleted file "${file.originalName}"`,
+      actor: req.user,
+      notifyAdmins: true
+    });
+
     res.json({
       success: true,
       message: "File deleted successfully"
@@ -112,4 +151,4 @@ const deleteFile = async (req, res) => {
   }
 };
 
-module.exports = { uploadFile, getFiles, deleteFile };
+module.exports = { uploadFile, getFiles, getFileById, deleteFile };

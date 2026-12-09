@@ -28,19 +28,19 @@ const storage = multer.diskStorage({
 
 // 2. Allowed extensions and MIME types
 const allowedFiles = {
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-    ".pdf": "application/pdf",
+    ".jpg": ["image/jpeg", "image/jpg", "image/pjpeg"],
+    ".jpeg": ["image/jpeg", "image/jpg", "image/pjpeg"],
+    ".png": ["image/png", "image/x-png"],
+    ".pdf": ["application/pdf"],
 };
 
 // 3. File validation
 const fileFilter = (req, file, cb) => {
     const extension = path.extname(file.originalname).toLowerCase();
 
-    const mimeType = allowedFiles[extension];
+    const allowedMimes = allowedFiles[extension];
 
-    if (mimeType && file.mimetype === mimeType) {
+    if (allowedMimes && allowedMimes.includes(file.mimetype)) {
         cb(null, true);
     } else {
         cb(new Error("Only JPG, JPEG, PNG and PDF files are allowed!"));

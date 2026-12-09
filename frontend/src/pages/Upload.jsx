@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE_URL, uploadApi } from "../services/api";
+import { useAuth } from "../context/authState";
+import { useSocket } from "../context/socketState";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 const MAX_SIZE_BYTES = 2 * 1024 * 1024;
@@ -19,6 +21,10 @@ function getFileUrl(file) {
 }
 
 function Upload() {
+  const { user: currentUser } = useAuth();
+  const { activities } = useSocket();
+  const latestActivity = activities[0] || null;
+  const isAdmin = currentUser?.role === "admin";
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
@@ -49,6 +55,19 @@ function Upload() {
         setLoading(false);
       });
   }, []);
+
+  useEffect(() => {
+    if (latestActivity?.action?.startsWith("file_")) {
+      uploadApi
+        .list()
+        .then((res) => {
+          if (Array.isArray(res.data?.data)) {
+            setFiles(res.data.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [latestActivity]);
 
   useEffect(() => {
     return () => {
@@ -387,32 +406,33 @@ function Upload() {
                     </button>
                   </div>
 
-                  {confirmDeleteId === file._id ? (
-                    <span className="flex items-center gap-1">
+                  {isAdmin &&
+                    (confirmDeleteId === file._id ? (
+                      <span className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(file._id)}
+                          className="rounded-lg bg-rose-600 px-2 py-1 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg px-1.5 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => handleDelete(file._id)}
-                        className="rounded-lg bg-rose-600 px-2 py-1 text-xs font-semibold text-white cursor-pointer"
+                        onClick={() => setConfirmDeleteId(file._id)}
+                        className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer"
                       >
-                        Confirm
+                        Delete
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-lg px-1.5 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(file._id)}
-                      className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer"
-                    >
-                      Delete
-                    </button>
-                  )}
+                    ))}
                 </div>
               </div>
             );

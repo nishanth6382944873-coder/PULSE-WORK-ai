@@ -1,8 +1,9 @@
 const express = require("express");
 const router = express.Router();
+const { authorize } = require("../middleware/authmiddleware");
 
 const upload = require("../middleware/uploadmiddleware");
-const { uploadFile, getFiles, deleteFile } = require("../controllers/uploadcontroller");
+const { uploadFile, getFiles, getFileById, deleteFile } = require("../controllers/uploadcontroller");
 
 // Handle Multer errors cleanly as JSON
 function handleUpload(req, res, next) {
@@ -21,9 +22,10 @@ function handleUpload(req, res, next) {
   });
 }
 
-// Upload, list, and delete files
+// Upload, list, view single, and delete files
 router.post("/", handleUpload, uploadFile);
 router.get("/", getFiles);
-router.delete("/:id", deleteFile);
+router.get("/:id", getFileById);
+router.delete("/:id", authorize("admin"), deleteFile);
 
 module.exports = router;

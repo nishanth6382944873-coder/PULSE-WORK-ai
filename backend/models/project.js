@@ -26,6 +26,11 @@ const projectSchema = new mongoose.Schema(
       type: String,
       default: ""
     },
+    assignedEmployee: {
+      type: String,
+      default: "",
+      trim: true
+    },
     done: {
       type: Boolean,
       default: false

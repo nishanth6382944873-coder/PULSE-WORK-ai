@@ -2,15 +2,40 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/authState";
 import { employeesApi, projectsApi, uploadApi, usersApi } from "../services/api";
+import { useSocket } from "../context/socketState";
+import ActivityFeed from "./ActivityFeed";
 
 function Home() {
   const { user, logout } = useAuth();
+  const { activities } = useSocket();
+  const latestActivity = activities[0] || null;
+  const latestActivityId = latestActivity?._id || null;
   const [summary, setSummary] = useState({
     projects: [],
     usersCount: 0,
     filesCount: 0,
     employeesCount: 0,
   });
+
+  useEffect(() => {
+    if (!latestActivity?.action) return;
+    const action = latestActivity.action;
+    setSummary((prev) => {
+      if (action === "user_created") {
+        return { ...prev, usersCount: prev.usersCount + 1 };
+      }
+      if (action === "user_deleted") {
+        return { ...prev, usersCount: Math.max(0, prev.usersCount - 1) };
+      }
+      if (action === "file_uploaded") {
+        return { ...prev, filesCount: prev.filesCount + 1 };
+      }
+      if (action === "file_deleted") {
+        return { ...prev, filesCount: Math.max(0, prev.filesCount - 1) };
+      }
+      return prev;
+    });
+  }, [latestActivityId, latestActivity?.action]);
 
   useEffect(() => {
     let active = true;
@@ -43,7 +68,7 @@ function Home() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [latestActivityId]);
 
   const activeProjects = summary.projects.filter((p) => p.status !== "Completed").length;
   const stats = [
@@ -164,6 +189,8 @@ function Home() {
           )}
         </section>
       </div>
+
+      <ActivityFeed limit={10} title="Recent Workspace Activity (Real-Time)" />
     </div>
   );
 }

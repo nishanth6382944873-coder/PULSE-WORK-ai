@@ -5,6 +5,39 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuth } from "../context/authState";
 
+const BLOCKED_EMAIL_DOMAINS = new Set([
+  "example.com",
+  "example.org",
+  "example.net",
+  "test.com",
+  "sample.com",
+  "demo.com",
+  "fake.com",
+  "dummy.com",
+  "mailinator.com",
+  "tempmail.com",
+  "yopmail.com",
+  "guerrillamail.com",
+  "10minutemail.com",
+  "trashmail.com",
+]);
+
+const BLOCKED_PASSWORDS = new Set([
+  "123456",
+  "1234567",
+  "12345678",
+  "123456789",
+  "password",
+  "password123",
+  "qwerty",
+  "qwerty123",
+  "abc123",
+  "admin123",
+  "test123",
+  "letmein",
+  "welcome",
+]);
+
 const loginSchema = z.object({
   email: z.email({ error: "Enter a valid email address" }),
   password: z.string().min(6, { error: "Password must be at least 6 characters" }),
@@ -12,8 +45,28 @@ const loginSchema = z.object({
 
 const registerSchema = z.object({
   name: z.string().min(2, { error: "Name must be at least 2 characters" }),
-  email: z.email({ error: "Enter a valid email address" }),
-  password: z.string().min(6, { error: "Password must be at least 6 characters" }),
+  email: z
+    .email({ error: "Enter a valid email address" })
+    .refine(
+      (val) => {
+        const domain = val.trim().toLowerCase().split("@")[1] || "";
+        return (
+          !BLOCKED_EMAIL_DOMAINS.has(domain) &&
+          !/\.(test|example|invalid|local|localhost)$/i.test(domain)
+        );
+      },
+      { error: "Sample or disposable emails are not allowed. Use a real email." }
+    ),
+  password: z
+    .string()
+    .min(6, { error: "Password must be at least 6 characters" })
+    .refine((val) => !BLOCKED_PASSWORDS.has(val.toLowerCase()), {
+      error: "Sample or common passwords are not allowed.",
+    })
+    .refine((val) => /[a-zA-Z]/.test(val) && /[0-9]/.test(val), {
+      error: "Password must include at least one letter and one number.",
+    }),
+  role: z.enum(["user", "admin"]),
 });
 
 function Login() {
@@ -34,6 +87,7 @@ function Login() {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(mode === "login" ? loginSchema : registerSchema),
+    defaultValues: { name: "", email: "", password: "", role: "user" },
   });
 
   if (isAuthenticated) {
@@ -43,7 +97,7 @@ function Login() {
   function switchMode(nextMode) {
     setMode(nextMode);
     setServerError("");
-    reset();
+    reset({ name: "", email: "", password: "", role: "user" });
   }
 
   async function onSubmit(data) {
@@ -57,6 +111,7 @@ function Login() {
           name: data.name,
           email: data.email,
           password: data.password,
+          role: data.role,
         });
       }
       navigate(redirectTo, { replace: true });
@@ -168,6 +223,22 @@ function Login() {
               </p>
             )}
           </div>
+
+          {mode === "register" && (
+            <div>
+              <label htmlFor="auth-role" className="block text-sm font-medium text-slate-700">
+                Account Role
+              </label>
+              <select
+                id="auth-role"
+                {...register("role")}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="user">User (Standard access)</option>
+                <option value="admin">Admin (Full access)</option>
+              </select>
+            </div>
+          )}
 
           {serverError && (
             <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
