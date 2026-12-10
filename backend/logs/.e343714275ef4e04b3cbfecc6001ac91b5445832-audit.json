@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 30
+    },
+    "auditLog": "C:\\Users\\Nishanthk\\Downloads\\PROJECTS\\demo-routing1\\demo-routing\\backend\\logs\\.e343714275ef4e04b3cbfecc6001ac91b5445832-audit.json",
+    "files": [
+        {
+            "date": 1796801772933,
+            "name": "C:\\Users\\Nishanthk\\Downloads\\PROJECTS\\demo-routing1\\demo-routing\\backend\\logs\\exceptions-2026-12-09.log",
+            "hash": "a65f6f6c316845aa9a1133a540d243ee5882ce2df707ef8b5593f9fe2d998782"
+        }
+    ],
+    "hashType": "sha256"
+}

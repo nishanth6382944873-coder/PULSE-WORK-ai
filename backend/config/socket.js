@@ -1,21 +1,8 @@
 const { Server } = require("socket.io");
-const jwt = require("jsonwebtoken");
-const User = require("../models/user");
-const { getJwtSecret } = require("../middleware/authmiddleware");
+const socketAuth = require("../middleware/socketAuth");
+const logger = require("../config/logger");
 
 let io = null;
-
-function parseCookies(cookieHeader = "") {
-  const cookies = {};
-  for (const part of cookieHeader.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx === -1) continue;
-    const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (key) cookies[key] = decodeURIComponent(val);
-  }
-  return cookies;
-}
 
 function broadcastPresence() {
   if (!io) return;
@@ -39,34 +26,7 @@ function initSocket(server, allowedOrigins = ["http://localhost:5173"]) {
     }
   });
 
-  io.use(async (socket, next) => {
-    try {
-      const cookies = parseCookies(socket.handshake.headers?.cookie || "");
-      const cookieToken = cookies.pulse_token;
-      const authToken = socket.handshake.auth?.token;
-      const token = (cookieToken || authToken || "").trim();
-
-      if (!token) {
-        return next(new Error("Authentication token missing"));
-      }
-
-      const decoded = jwt.verify(token, getJwtSecret());
-      const user = await User.findById(decoded.id);
-      if (!user) {
-        return next(new Error("User no longer exists"));
-      }
-
-      socket.user = {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role
-      };
-      next();
-    } catch {
-      next(new Error("Invalid or expired token"));
-    }
-  });
+  io.use(socketAuth);
 
   io.on("connection", (socket) => {
     const userId = socket.user.id;
@@ -75,6 +35,12 @@ function initSocket(server, allowedOrigins = ["http://localhost:5173"]) {
     if (socket.user.role === "admin") {
       socket.join("role:admin");
     }
+
+    logger.info("socket_connected", {
+      socketId: socket.id,
+      userId,
+      role: socket.user.role
+    });
 
     socket.emit("socket:ready", {
       user: socket.user,
@@ -93,7 +59,12 @@ function initSocket(server, allowedOrigins = ["http://localhost:5173"]) {
       });
     });
 
-    socket.on("disconnect", () => {
+    socket.on("disconnect", (reason) => {
+      logger.info("socket_disconnected", {
+        socketId: socket.id,
+        userId,
+        reason
+      });
       broadcastPresence();
     });
   });
